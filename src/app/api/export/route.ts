@@ -16,10 +16,15 @@ export async function GET(req: NextRequest) {
   const start = new Date(year, month - 1, 1)
   const end = new Date(year, month, 1)
 
+  // Filtra por competenciaDate (se preenchido) OU transactionDate (se competenciaDate é null)
+  // — mesmo critério usado no dashboard, lançamentos e relatórios
   const transactions = await db.transaction.findMany({
     where: {
       familyId: user.family.id,
-      transactionDate: { gte: start, lt: end },
+      OR: [
+        { competenciaDate: { gte: start, lt: end } },
+        { competenciaDate: null, transactionDate: { gte: start, lt: end } },
+      ],
     },
     include: {
       category: true,
