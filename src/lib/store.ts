@@ -7,7 +7,6 @@ export type ViewKey =
   | "transactions"
   | "bills"
   | "cards"
-  | "planning"
   | "goals"
   | "reports"
   | "members"
