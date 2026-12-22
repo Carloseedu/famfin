@@ -9,13 +9,21 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog"
 import { Textarea } from "@/components/ui/textarea"
-import { Switch } from "@/components/ui/switch"
 import { Badge } from "@/components/ui/badge"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog"
 import { Plus, Search, Pencil, Trash2, Copy, Filter, ArrowDownRight, ArrowUpRight, Receipt, TrendingUp } from "lucide-react"
 import { formatBRL, formatDateBR, monthName } from "@/lib/format"
 import { EmptyState, LoadingState, SectionTitle } from "@/components/common/States"
 import { toast } from "sonner"
+
+// Rótulos das formas de pagamento (usados na lista de lançamentos)
+const PAYMENT_LABELS: Record<string, string> = {
+  PIX: "Pix",
+  CASH: "Dinheiro",
+  DEBIT: "Débito",
+  CREDIT: "Crédito",
+  TRANSFER: "Transferência",
+}
 
 interface Category { id: string; name: string; type: string; color: string; icon?: string | null }
 interface Member { id: string; name: string; avatarColor: string }
@@ -57,7 +65,7 @@ export function TransactionsView() {
   const [filterType, setFilterType] = useState<string>("ALL")
   const [filterStatus, setFilterStatus] = useState<string>("ALL")
   const [filterCategory, setFilterCategory] = useState<string>("ALL")
-  const [filterMember, setFilterMember] = useState<string>("ALL")
+  const [filterCard, setFilterCard] = useState<string>("ALL")
 
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editing, setEditing] = useState<Transaction | null>(null)
@@ -72,7 +80,7 @@ export function TransactionsView() {
       if (filterType !== "ALL") params.set("type", filterType)
       if (filterStatus !== "ALL") params.set("status", filterStatus)
       if (filterCategory !== "ALL") params.set("categoryId", filterCategory)
-      if (filterMember !== "ALL") params.set("memberId", filterMember)
+      if (filterCard !== "ALL") params.set("cardId", filterCard)
 
       const [txRes, catRes, memRes, accRes, cardRes] = await Promise.all([
         fetch(`/api/transactions?${params}`),
@@ -97,7 +105,7 @@ export function TransactionsView() {
     } finally {
       setLoading(false)
     }
-  }, [month, year, search, filterType, filterStatus, filterCategory, filterMember])
+  }, [month, year, search, filterType, filterStatus, filterCategory, filterCard])
 
   useEffect(() => {
     load()
@@ -122,10 +130,6 @@ export function TransactionsView() {
       if (data?.isInstallmentPurchase) {
         toast.success(
           `Compra parcelada criada! ${data.transactionsCreated} lançamentos gerados (R$ ${data.installmentAmount.toFixed(2)} por mês).`
-        )
-      } else if (data?.isFixedBill) {
-        toast.success(
-          `Despesa fixa criada! ${data.transactionsCreated} lançamentos gerados (um por mês, durante 6 meses).`
         )
       } else {
         toast.success(editing ? "Lançamento atualizado!" : "Lançamento criado!")
@@ -286,15 +290,16 @@ export function TransactionsView() {
                 ))}
               </SelectContent>
             </Select>
-            <Select value={filterMember} onValueChange={setFilterMember}>
+            <Select value={filterCard} onValueChange={setFilterCard}>
               <SelectTrigger className="w-full sm:w-40">
-                <SelectValue placeholder="Integrante" />
+                <SelectValue placeholder="Cartão" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="ALL">Todos</SelectItem>
-                {members.map((m) => (
-                  <SelectItem key={m.id} value={m.id}>{m.name}</SelectItem>
+                <SelectItem value="ALL">Todos os cartões</SelectItem>
+                {cards.map((c) => (
+                  <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
                 ))}
+                <SelectItem value="NONE">Outros (sem cartão)</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -335,7 +340,6 @@ export function TransactionsView() {
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="text-sm font-medium truncate">{t.description}</span>
-                      {t.isFixed && <Badge variant="outline" className="text-xs">Fixa</Badge>}
                       {t.installments > 1 && <Badge variant="outline" className="text-xs">{t.installments}x</Badge>}
                     </div>
                     <div className="text-xs text-muted-foreground flex items-center gap-1.5 flex-wrap mt-0.5">
@@ -343,7 +347,7 @@ export function TransactionsView() {
                       <span>·</span>
                       <span style={{ color: t.category?.color }}>{t.category?.name || "Sem categoria"}</span>
                       <span>·</span>
-                      <span>{t.responsible?.name || "—"}</span>
+                      <span>{PAYMENT_LABELS[t.paymentMethod as keyof typeof PAYMENT_LABELS] || "—"}</span>
                     </div>
                   </div>
 
@@ -498,9 +502,6 @@ function TransactionForm({
   const [accountId, setAccountId] = useState("")
   const [cardId, setCardId] = useState("")
   const [status, setStatus] = useState("PENDING")
-  const [isFixed, setIsFixed] = useState(false)
-  const [applyToFuture, setApplyToFuture] = useState(false)
-  const [recurrence, setRecurrence] = useState("NONE")
   const [installments, setInstallments] = useState(1)
   const [notes, setNotes] = useState("")
 
@@ -522,9 +523,6 @@ function TransactionForm({
       setAccountId(editing.accountId || "")
       setCardId(editing.cardId || "")
       setStatus(editing.status)
-      setIsFixed(editing.isFixed)
-      setApplyToFuture(false)
-      setRecurrence(editing.recurrence || "NONE")
       setInstallments(editing.installments)
       setNotes(editing.notes || "")
       // Carrega competenciaDate da transação editada (se tiver)
@@ -549,9 +547,6 @@ function TransactionForm({
       setAccountId("")
       setCardId("")
       setStatus("PENDING")
-      setIsFixed(false)
-      setApplyToFuture(false)
-      setRecurrence("NONE")
       setInstallments(1)
       setNotes("")
       setCompetencia("")
@@ -581,9 +576,6 @@ function TransactionForm({
       accountId: accountId || null,
       cardId: cardId || null,
       status,
-      isFixed,
-      isVariable: !isFixed,
-      recurrence: recurrence === "NONE" ? null : recurrence,
       installments,
       notes: notes || null,
       paidDate: status === "PAID" ? new Date().toISOString() : null,
@@ -594,7 +586,6 @@ function TransactionForm({
             competenciaAno: parseInt(competencia.split("-")[0], 10),
           }
         : { competenciaMes: null, competenciaAno: null }),
-      ...(editing && isFixed && applyToFuture ? { applyToFuture: true } : {}),
     })
   }
 
@@ -793,66 +784,6 @@ function TransactionForm({
                   {cards.map((c) => (
                     <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
                   ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-
-          <div className="grid sm:grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <div className="flex items-center justify-between rounded-lg border p-3">
-                <div>
-                  <Label htmlFor="isFixed" className="font-medium">Despesa fixa</Label>
-                  <p className="text-xs text-muted-foreground">Marque para despesas mensais recorrentes</p>
-                </div>
-                <Switch id="isFixed" checked={isFixed} onCheckedChange={setIsFixed} />
-              </div>
-
-              {/* PREVIEW da conta fixa: mostra que serão criados 6 lançamentos */}
-              {isFixed && type === "EXPENSE" && !editing && (
-                <div className="rounded-lg bg-emerald-50 border border-emerald-200 p-3 text-sm text-emerald-900">
-                  <div className="font-semibold mb-1 flex items-center gap-2">
-                    <TrendingUp className="h-4 w-4 text-emerald-600" />
-                    Conta fixa recorrente
-                  </div>
-                  <div className="text-xs">
-                    Serão criados <strong>6 lançamentos</strong> (um por mês, começando no mês selecionado).
-                    Você poderá acompanhar a evolução no dashboard e cancelar a qualquer momento na aba
-                    <strong> Contas fixas</strong>.
-                  </div>
-                </div>
-              )}
-
-              {/* Checkbox: aplicar aos próximos (apenas ao editar uma fixa) */}
-              {editing && isFixed && (
-                <label className="flex items-start gap-2 rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={applyToFuture}
-                    onChange={(e) => setApplyToFuture(e.target.checked)}
-                    className="mt-0.5"
-                  />
-                  <div>
-                    <div className="font-medium">Aplicar também aos próximos meses</div>
-                    <div className="text-xs text-blue-700 mt-0.5">
-                      Marque para atualizar todos os lançamentos futuros desta conta fixa
-                      (descrição, valor, categoria, etc.). Lançamentos já pagos não serão alterados.
-                    </div>
-                  </div>
-                </label>
-              )}
-            </div>
-            <div className="space-y-2">
-              <Label>Recorrência</Label>
-              <Select value={recurrence} onValueChange={setRecurrence}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="NONE">Sem recorrência</SelectItem>
-                  <SelectItem value="MONTHLY">Mensal</SelectItem>
-                  <SelectItem value="WEEKLY">Semanal</SelectItem>
-                  <SelectItem value="YEARLY">Anual</SelectItem>
                 </SelectContent>
               </Select>
             </div>
