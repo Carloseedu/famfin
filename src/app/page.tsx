@@ -8,7 +8,6 @@ import { Header } from "@/components/layout/Header"
 import { DashboardView } from "@/components/dashboard/DashboardView"
 import { TransactionsView } from "@/components/transactions/TransactionsView"
 import { BillsView } from "@/components/bills/BillsView"
-import { CardsView } from "@/components/cards/CardsView"
 import { GoalsView } from "@/components/goals/GoalsView"
 import { ReportsView } from "@/components/reports/ReportsView"
 import { MembersView } from "@/components/members/MembersView"
@@ -71,7 +70,6 @@ export default function Home() {
           {view === "dashboard" && <DashboardView />}
           {view === "transactions" && <TransactionsView />}
           {view === "bills" && <BillsView />}
-          {view === "cards" && <CardsView />}
           {view === "goals" && <GoalsView />}
           {view === "reports" && <ReportsView />}
           {view === "members" && <MembersView />}
