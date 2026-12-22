@@ -63,9 +63,6 @@ export async function GET(req: NextRequest) {
   const cardExpenses = expenses.filter((t) => t.cardId)
   const cardTotal = cardExpenses.reduce((s, t) => s + t.amount, 0)
 
-  // Saldo disponível = saldo - pendências
-  const availableAfterCommitments = balance - pendingAmount
-
   // ===== GRÁFICOS =====
 
   // Despesas por categoria
@@ -112,7 +109,6 @@ export async function GET(req: NextRequest) {
 
   // Evolução dos últimos 6 meses (receitas vs despesas)
   const evolution = []
-  const fixedEvolution = [] // ← novo: contas fixas por mês
   for (let i = 5; i >= 0; i--) {
     const m = month - 1 - i
     const y = year
@@ -128,20 +124,15 @@ export async function GET(req: NextRequest) {
           { competenciaDate: null, transactionDate: { gte: evStart, lt: evEnd } },
         ],
       },
-      select: { type: true, amount: true, isFixed: true },
+      select: { type: true, amount: true },
     })
     const inc = monthTx.filter((t) => t.type === "INCOME").reduce((s, t) => s + t.amount, 0)
     const exp = monthTx.filter((t) => t.type === "EXPENSE").reduce((s, t) => s + t.amount, 0)
-    const fixedExp = monthTx.filter((t) => t.type === "EXPENSE" && t.isFixed).reduce((s, t) => s + t.amount, 0)
     evolution.push({
       month: monthLabel.replace(".", ""),
       receitas: inc,
       despesas: exp,
       saldo: inc - exp,
-    })
-    fixedEvolution.push({
-      month: monthLabel.replace(".", ""),
-      total: fixedExp,
     })
   }
 
@@ -183,11 +174,6 @@ export async function GET(req: NextRequest) {
     })
     .filter((b) => b.warning || b.exceeded)
 
-  // Movimentações recentes (10 últimas)
-  const recent = transactions
-    .sort((a, b) => new Date(b.transactionDate).getTime() - new Date(a.transactionDate).getTime())
-    .slice(0, 10)
-
   return NextResponse.json({
     month,
     year,
@@ -198,7 +184,6 @@ export async function GET(req: NextRequest) {
       pendingCount: pending.length,
       pendingAmount,
       cardTotal,
-      availableAfterCommitments,
       overdueCount: overdue.length,
       overdueAmount: overdue.reduce((s, t) => s + t.amount, 0),
     },
@@ -207,7 +192,6 @@ export async function GET(req: NextRequest) {
       expensesByMember: Object.values(expensesByMember).sort((a, b) => b.value - a.value),
       incomeByMember: Object.values(incomeByMember).sort((a, b) => b.value - a.value),
       evolution,
-      fixedEvolution,
       comparison: {
         current: { income: totalIncome, expense: totalExpense, balance },
         previous: { income: prevIncome, expense: prevExpense, balance: prevIncome - prevExpense },
@@ -218,6 +202,5 @@ export async function GET(req: NextRequest) {
       overdue,
       budgetAlerts,
     },
-    recent,
   })
 }
