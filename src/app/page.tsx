@@ -9,7 +9,6 @@ import { DashboardView } from "@/components/dashboard/DashboardView"
 import { TransactionsView } from "@/components/transactions/TransactionsView"
 import { BillsView } from "@/components/bills/BillsView"
 import { CardsView } from "@/components/cards/CardsView"
-import { PlanningView } from "@/components/planning/PlanningView"
 import { GoalsView } from "@/components/goals/GoalsView"
 import { ReportsView } from "@/components/reports/ReportsView"
 import { MembersView } from "@/components/members/MembersView"
@@ -73,7 +72,6 @@ export default function Home() {
           {view === "transactions" && <TransactionsView />}
           {view === "bills" && <BillsView />}
           {view === "cards" && <CardsView />}
-          {view === "planning" && <PlanningView />}
           {view === "goals" && <GoalsView />}
           {view === "reports" && <ReportsView />}
           {view === "members" && <MembersView />}
