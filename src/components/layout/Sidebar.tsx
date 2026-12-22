@@ -1,6 +1,6 @@
 "use client"
 
-import { Wallet, LayoutDashboard, ArrowLeftRight, Receipt, CreditCard, Target, PieChart, Users, Settings, X, LogOut, Shield } from "lucide-react"
+import { Wallet, LayoutDashboard, ArrowLeftRight, Receipt, CreditCard, PieChart, Users, Settings, X, LogOut, Shield } from "lucide-react"
 import { useAppStore, ViewKey } from "@/lib/store"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
@@ -12,7 +12,6 @@ const NAV_ITEMS: { key: ViewKey; label: string; icon: any }[] = [
   { key: "transactions", label: "Lançamentos", icon: ArrowLeftRight },
   { key: "bills", label: "Contas fixas", icon: Receipt },
   { key: "cards", label: "Cartões", icon: CreditCard },
-  { key: "planning", label: "Planejamento", icon: Target },
   { key: "goals", label: "Metas", icon: PieChart },
   { key: "reports", label: "Relatórios", icon: PieChart },
   { key: "members", label: "Integrantes", icon: Users },
