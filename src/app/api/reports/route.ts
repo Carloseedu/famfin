@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { db } from "@/lib/db"
 import { getSessionUser } from "@/lib/auth"
 
-// GET /api/reports?type=expenses_by_category&month=11&year=2026
+// GET /api/reports?type=summary|transactions&month=11&year=2026
 export async function GET(req: NextRequest) {
   const user = await getSessionUser()
   if (!user) return NextResponse.json({ error: "Não autenticado" }, { status: 401 })
@@ -16,67 +16,26 @@ export async function GET(req: NextRequest) {
   const start = new Date(year, month - 1, 1)
   const end = new Date(year, month, 1)
 
+  // Filtra por competenciaDate (se preenchido) OU transactionDate (se competenciaDate é null)
+  // — mesmo critério usado no dashboard e na lista de lançamentos
   const transactions = await db.transaction.findMany({
     where: {
       familyId: user.family.id,
-      transactionDate: { gte: start, lt: end },
+      OR: [
+        { competenciaDate: { gte: start, lt: end } },
+        { competenciaDate: null, transactionDate: { gte: start, lt: end } },
+      ],
     },
     include: {
       category: true,
-      responsible: { select: { id: true, name: true, avatarColor: true } },
-      card: true,
-      account: true,
     },
     orderBy: { transactionDate: "desc" },
   })
 
   if (reportType === "summary") {
-    // Resumo geral
+    // Resumo geral do mês
     const income = transactions.filter((t) => t.type === "INCOME")
     const expense = transactions.filter((t) => t.type === "EXPENSE")
-    const fixed = expense.filter((t) => t.isFixed)
-    const variable = expense.filter((t) => !t.isFixed)
-    const paid = expense.filter((t) => t.status === "PAID")
-    const pending = expense.filter((t) => t.status !== "PAID")
-
-    const byCategory: Record<string, { name: string; value: number; color: string }> = {}
-    for (const t of expense) {
-      const k = t.categoryId || "none"
-      if (!byCategory[k]) {
-        byCategory[k] = {
-          name: t.category?.name || "Sem categoria",
-          value: 0,
-          color: t.category?.color || "#64748b",
-        }
-      }
-      byCategory[k].value += t.amount
-    }
-
-    const byMember: Record<string, { name: string; value: number; color: string }> = {}
-    for (const t of expense) {
-      const k = t.responsibleId || "none"
-      if (!byMember[k]) {
-        byMember[k] = {
-          name: t.responsible?.name || "Sem responsável",
-          value: 0,
-          color: t.responsible?.avatarColor || "#64748b",
-        }
-      }
-      byMember[k].value += t.amount
-    }
-
-    const incomeByMember: Record<string, { name: string; value: number; color: string }> = {}
-    for (const t of income) {
-      const k = t.responsibleId || "none"
-      if (!incomeByMember[k]) {
-        incomeByMember[k] = {
-          name: t.responsible?.name || "Sem responsável",
-          value: 0,
-          color: t.responsible?.avatarColor || "#64748b",
-        }
-      }
-      incomeByMember[k].value += t.amount
-    }
 
     return NextResponse.json({
       reportType,
@@ -85,15 +44,8 @@ export async function GET(req: NextRequest) {
       totals: {
         income: income.reduce((s, t) => s + t.amount, 0),
         expense: expense.reduce((s, t) => s + t.amount, 0),
-        fixed: fixed.reduce((s, t) => s + t.amount, 0),
-        variable: variable.reduce((s, t) => s + t.amount, 0),
-        paid: paid.reduce((s, t) => s + t.amount, 0),
-        pending: pending.reduce((s, t) => s + t.amount, 0),
         card: expense.filter((t) => t.cardId).reduce((s, t) => s + t.amount, 0),
       },
-      byCategory: Object.values(byCategory).sort((a, b) => b.value - a.value),
-      byMember: Object.values(byMember).sort((a, b) => b.value - a.value),
-      incomeByMember: Object.values(incomeByMember).sort((a, b) => b.value - a.value),
       count: transactions.length,
     })
   }
@@ -109,36 +61,9 @@ export async function GET(req: NextRequest) {
         descricao: t.description,
         tipo: t.type === "INCOME" ? "Receita" : "Despesa",
         categoria: t.category?.name || "—",
-        responsavel: t.responsible?.name || "—",
-        valor: t.amount,
-        status: t.status,
         pagamento: t.paymentMethod || "—",
-        conta: t.account?.name || "—",
-        cartao: t.card?.name || "—",
-        fixa: t.isFixed ? "Sim" : "Não",
-      })),
-    })
-  }
-
-  if (reportType === "upcoming_installments") {
-    // Parcelamentos futuros
-    const purchases = await db.cardPurchase.findMany({
-      where: { familyId: user.family.id },
-      include: { card: true, category: true },
-    })
-    return NextResponse.json({
-      reportType,
-      month,
-      year,
-      purchases: purchases.map((p) => ({
-        id: p.id,
-        descricao: p.description,
-        cartao: p.card.name,
-        total: p.totalAmount,
-        parcelas: p.installments,
-        valorParcela: p.installmentAmount,
-        dataCompra: p.purchaseDate,
-        categoria: p.category?.name || "—",
+        valor: t.amount,
+        status: t.status === "PAID" ? "Pago" : t.status === "OVERDUE" ? "Vencido" : "Pendente",
       })),
     })
   }
