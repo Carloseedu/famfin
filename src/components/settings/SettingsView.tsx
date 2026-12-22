@@ -13,22 +13,27 @@ import { Plus, Pencil, Trash2, Tag, Wallet, CreditCard, Settings as SettingsIcon
 import { EmptyState, LoadingState, SectionTitle } from "@/components/common/States"
 import { toast } from "sonner"
 import { useAppStore } from "@/lib/store"
+import { formatBRL } from "@/lib/format"
 
 interface Category { id: string; name: string; type: string; color: string; icon?: string | null; isDefault: boolean }
 interface Account { id: string; name: string; institution: string | null; type: string; initialBalance: number }
+interface CardItem { id: string; name: string; institution: string | null; creditLimit: number; closingDay: number; dueDay: number }
 
 export function SettingsView() {
   const { user } = useAppStore()
   const [tab, setTab] = useState("categories")
   const [categories, setCategories] = useState<Category[]>([])
   const [accounts, setAccounts] = useState<Account[]>([])
+  const [cards, setCards] = useState<CardItem[]>([])
   const [loading, setLoading] = useState(true)
   const [catDialogOpen, setCatDialogOpen] = useState(false)
   const [accDialogOpen, setAccDialogOpen] = useState(false)
+  const [cardDialogOpen, setCardDialogOpen] = useState(false)
   const [editingCat, setEditingCat] = useState<Category | null>(null)
   const [editingAcc, setEditingAcc] = useState<Account | null>(null)
   const [deleteCatId, setDeleteCatId] = useState<string | null>(null)
   const [deleteAccId, setDeleteAccId] = useState<string | null>(null)
+  const [deleteCardId, setDeleteCardId] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
 
   // LGPD: estados para exportar e excluir dados
@@ -43,7 +48,7 @@ export function SettingsView() {
   }
 
   // Excluir conta + todos os dados (LGPD art. 18, VI)
-  async function handleDeleteAccount() {
+  async function handleDeleteMyAccount() {
     setDeleting(true)
     try {
       const res = await fetch("/api/account/delete", {
@@ -70,14 +75,17 @@ export function SettingsView() {
   const load = useCallback(async () => {
     setLoading(true)
     try {
-      const [catRes, accRes] = await Promise.all([
+      const [catRes, accRes, cardRes] = await Promise.all([
         fetch("/api/categories"),
         fetch("/api/accounts"),
+        fetch("/api/cards"),
       ])
       const catData = await catRes.json()
       const accData = await accRes.json()
+      const cardData = await cardRes.json()
       setCategories(catData.categories || [])
       setAccounts(accData.accounts || [])
+      setCards(cardData.cards || [])
     } catch {
       toast.error("Erro ao carregar configurações")
     } finally {
@@ -157,6 +165,35 @@ export function SettingsView() {
     } catch { toast.error("Erro de conexão") }
   }
 
+  async function handleSaveCard(values: any) {
+    setSaving(true)
+    try {
+      const res = await fetch("/api/cards", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(values),
+      })
+      const data = await res.json()
+      if (!res.ok) { toast.error(data.error || "Erro ao salvar"); return }
+      toast.success("Cartão cadastrado!")
+      setCardDialogOpen(false)
+      load()
+    } catch { toast.error("Erro de conexão") }
+    finally { setSaving(false) }
+  }
+
+  async function handleDeleteCard() {
+    if (!deleteCardId) return
+    try {
+      const res = await fetch(`/api/cards/${deleteCardId}`, { method: "DELETE" })
+      const data = await res.json()
+      if (!res.ok) { toast.error(data.error || "Erro ao excluir"); return }
+      toast.success("Cartão excluído")
+      setDeleteCardId(null)
+      load()
+    } catch { toast.error("Erro de conexão") }
+  }
+
   const isAdmin = user?.role === "ADMIN"
   const expenseCategories = categories.filter((c) => c.type === "EXPENSE")
   const incomeCategories = categories.filter((c) => c.type === "INCOME")
@@ -165,7 +202,7 @@ export function SettingsView() {
     <div className="space-y-4">
       <SectionTitle
         title="Configurações"
-        subtitle="Gerencie categorias, contas e preferências"
+        subtitle="Gerencie categorias, contas, cartões e preferências"
       />
 
       {!isAdmin && (
@@ -177,9 +214,10 @@ export function SettingsView() {
       )}
 
       <Tabs value={tab} onValueChange={setTab}>
-        <TabsList className="grid w-full grid-cols-2">
+        <TabsList className="grid w-full grid-cols-3">
           <TabsTrigger value="categories">Categorias</TabsTrigger>
           <TabsTrigger value="accounts">Contas bancárias</TabsTrigger>
+          <TabsTrigger value="cards">Cartões</TabsTrigger>
         </TabsList>
 
         {/* CATEGORIAS */}
@@ -305,6 +343,52 @@ export function SettingsView() {
             </CardContent>
           </Card>
         </TabsContent>
+        {/* CARTÕES */}
+        <TabsContent value="cards" className="mt-4">
+          <Card>
+            <CardHeader className="flex-row items-center justify-between space-y-0">
+              <CardTitle className="text-base flex items-center gap-2">
+                <CreditCard className="h-4 w-4 text-indigo-500" />
+                Cartões de crédito
+              </CardTitle>
+              {isAdmin && (
+                <Button size="sm" onClick={() => setCardDialogOpen(true)}>
+                  <Plus className="h-3.5 w-3.5 mr-1" /> Novo cartão
+                </Button>
+              )}
+            </CardHeader>
+            <CardContent className="p-0">
+              {loading ? <LoadingState /> : cards.length === 0 ? (
+                <EmptyState
+                  icon={CreditCard}
+                  title="Nenhum cartão cadastrado"
+                  description="Cadastre seus cartões para usar no crédito e no parcelamento de lançamentos."
+                />
+              ) : (
+                <div className="divide-y divide-border">
+                  {cards.map((c) => (
+                    <div key={c.id} className="flex items-center gap-3 p-3">
+                      <div className="h-10 w-10 rounded-full flex items-center justify-center bg-indigo-50">
+                        <CreditCard className="h-4 w-4 text-indigo-600" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="text-sm font-medium truncate">{c.name}</div>
+                        <div className="text-xs text-muted-foreground">
+                          {c.institution || "—"} · Fecha dia {c.closingDay} · Vence dia {c.dueDay} · Limite {formatBRL(c.creditLimit)}
+                        </div>
+                      </div>
+                      {isAdmin && (
+                        <Button variant="ghost" size="icon" className="h-8 w-8 text-red-600" onClick={() => setDeleteCardId(c.id)}>
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
       </Tabs>
 
       {/* Card de info do sistema */}
@@ -417,7 +501,7 @@ export function SettingsView() {
             </Button>
             <Button
               variant="destructive"
-              onClick={handleDeleteAccount}
+              onClick={handleDeleteMyAccount}
               disabled={deleting || !deleteConfirmEmail}
             >
               {deleting ? "Excluindo..." : "Sim, excluir tudo"}
@@ -438,6 +522,13 @@ export function SettingsView() {
         open={accDialogOpen}
         onOpenChange={setAccDialogOpen}
         onSave={handleSaveAccount}
+        saving={saving}
+      />
+
+      <CardForm
+        open={cardDialogOpen}
+        onOpenChange={setCardDialogOpen}
+        onSave={handleSaveCard}
         saving={saving}
       />
 
@@ -467,6 +558,21 @@ export function SettingsView() {
           <AlertDialogFooter>
             <AlertDialogCancel>Cancelar</AlertDialogCancel>
             <AlertDialogAction onClick={handleDeleteAccount} className="bg-red-600 hover:bg-red-700 text-white">Excluir</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={!!deleteCardId} onOpenChange={(v) => !v && setDeleteCardId(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Excluir cartão?</AlertDialogTitle>
+            <AlertDialogDescription>
+              O cartão será removido. Lançamentos vinculados permanecerão.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction onClick={handleDeleteCard} className="bg-red-600 hover:bg-red-700 text-white">Excluir</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
@@ -623,6 +729,87 @@ function AccountForm({
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancelar</Button>
             <Button type="submit" disabled={saving}>{saving ? "Salvando..." : "Criar conta"}</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function CardForm({
+  open, onOpenChange, onSave, saving,
+}: {
+  open: boolean
+  onOpenChange: (v: boolean) => void
+  onSave: (v: any) => void
+  saving: boolean
+}) {
+  const [name, setName] = useState("")
+  const [institution, setInstitution] = useState("")
+  const [creditLimit, setCreditLimit] = useState("")
+  const [closingDay, setClosingDay] = useState("5")
+  const [dueDay, setDueDay] = useState("15")
+
+  useEffect(() => {
+    if (open) {
+      setName(""); setInstitution(""); setCreditLimit("")
+      setClosingDay("5"); setDueDay("15")
+    }
+  }, [open])
+
+  function submit(e: React.FormEvent) {
+    e.preventDefault()
+    const limit = parseFloat(creditLimit.replace(",", "."))
+    if (!name.trim() || isNaN(limit) || limit <= 0) {
+      toast.error("Preencha nome e limite")
+      return
+    }
+    onSave({
+      name: name.trim(),
+      institution: institution || null,
+      creditLimit: limit,
+      closingDay: parseInt(closingDay, 10),
+      dueDay: parseInt(dueDay, 10),
+    })
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>Novo cartão</DialogTitle>
+          <DialogDescription>
+            O dia de fechamento e vencimento define em que mês cada parcela é contabilizada.
+          </DialogDescription>
+        </DialogHeader>
+        <form onSubmit={submit} className="space-y-4">
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-2 col-span-2 sm:col-span-1">
+              <Label htmlFor="cname2">Nome do cartão *</Label>
+              <Input id="cname2" placeholder="Ex: Cartão Nubank" value={name} onChange={(e) => setName(e.target.value)} required />
+            </div>
+            <div className="space-y-2 col-span-2 sm:col-span-1">
+              <Label htmlFor="cinst">Instituição</Label>
+              <Input id="cinst" placeholder="Ex: Nubank" value={institution} onChange={(e) => setInstitution(e.target.value)} />
+            </div>
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="climit">Limite total (R$) *</Label>
+            <Input id="climit" type="text" inputMode="decimal" placeholder="0,00" value={creditLimit} onChange={(e) => setCreditLimit(e.target.value)} required />
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <Label htmlFor="cclosing">Dia de fechamento *</Label>
+              <Input id="cclosing" type="number" min={1} max={31} value={closingDay} onChange={(e) => setClosingDay(e.target.value)} required />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="cdue">Dia de vencimento *</Label>
+              <Input id="cdue" type="number" min={1} max={31} value={dueDay} onChange={(e) => setDueDay(e.target.value)} required />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancelar</Button>
+            <Button type="submit" disabled={saving}>{saving ? "Salvando..." : "Cadastrar cartão"}</Button>
           </DialogFooter>
         </form>
       </DialogContent>
