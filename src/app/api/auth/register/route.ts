@@ -71,6 +71,7 @@ export async function POST(req: NextRequest) {
 
     // Cria categorias padrão em LOTE (uma única query) — muito mais rápido
     const expenseCategories = [
+      { name: "Conta Fixa", color: "#475569" },
       { name: "Moradia", color: "#1e40af" },
       { name: "Financiamento imobiliário", color: "#1e3a8a" },
       { name: "Aluguel", color: "#0f766e" },
