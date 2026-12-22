@@ -3,12 +3,10 @@
 import { useEffect, useState } from "react"
 import { useAppStore } from "@/lib/store"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { TrendingUp, TrendingDown, Wallet, Clock, CreditCard, PiggyBank, AlertTriangle, CalendarClock, ArrowUpRight, ArrowDownRight } from "lucide-react"
-import { formatBRL, formatDateBR, monthName } from "@/lib/format"
+import { TrendingUp, TrendingDown, Wallet, Clock, CreditCard, AlertTriangle, CalendarClock } from "lucide-react"
+import { formatBRL } from "@/lib/format"
 import { EmptyState, LoadingState } from "@/components/common/States"
 import { ResponsiveContainer, PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, LineChart, Line, ComposedChart } from "recharts"
-import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
 import { Receipt } from "lucide-react"
 
 interface DashboardData {
@@ -21,7 +19,6 @@ interface DashboardData {
     pendingCount: number
     pendingAmount: number
     cardTotal: number
-    availableAfterCommitments: number
     overdueCount: number
     overdueAmount: number
   }
@@ -30,7 +27,6 @@ interface DashboardData {
     expensesByMember: { name: string; value: number; color: string }[]
     incomeByMember: { name: string; value: number; color: string }[]
     evolution: { month: string; receitas: number; despesas: number; saldo: number }[]
-    fixedEvolution: { month: string; total: number }[]
     comparison: {
       current: { income: number; expense: number; balance: number }
       previous: { income: number; expense: number; balance: number }
@@ -41,7 +37,6 @@ interface DashboardData {
     overdue: any[]
     budgetAlerts: any[]
   }
-  recent: any[]
 }
 
 export function DashboardView() {
@@ -75,7 +70,7 @@ export function DashboardView() {
   return (
     <div className="space-y-6">
       {/* Indicadores críticos */}
-      {(data.indicators.overdue.length > 0 || data.indicators.budgetAlerts.length > 0) && (
+      {(data.indicators.overdue.length > 0 || data.indicators.upcoming.length > 0) && (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {data.indicators.overdue.length > 0 && (
             <AlertCard
@@ -95,23 +90,11 @@ export function DashboardView() {
               hint="Planeje o pagamento das próximas contas."
             />
           )}
-          {data.indicators.budgetAlerts.filter((b) => b.exceeded).length > 0 && (
-            <AlertCard
-              type="danger"
-              icon={TrendingDown}
-              title={`${data.indicators.budgetAlerts.filter((b) => b.exceeded).length} categoria(s) acima do orçamento`}
-              value={data.indicators.budgetAlerts
-                .filter((b) => b.exceeded)
-                .map((b) => b.category)
-                .join(", ")}
-              hint="Revise os gastos nestas categorias."
-            />
-          )}
         </div>
       )}
 
       {/* Cards financeiros principais */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         <FinanceCard
           title="Receitas do mês"
           value={formatBRL(c.totalIncome)}
@@ -148,12 +131,6 @@ export function DashboardView() {
           value={formatBRL(c.cardTotal)}
           icon={CreditCard}
           color="indigo"
-        />
-        <FinanceCard
-          title="Saldo após compromissos"
-          value={formatBRL(c.availableAfterCommitments)}
-          icon={PiggyBank}
-          color={c.availableAfterCommitments >= 0 ? "emerald" : "red"}
         />
       </div>
 
@@ -296,92 +273,6 @@ export function DashboardView() {
               <Line type="monotone" dataKey="saldo" stroke="#1e3a8a" strokeWidth={2} dot={{ r: 4 }} name="Saldo" />
             </ComposedChart>
           </ResponsiveContainer>
-        </CardContent>
-      </Card>
-
-      {/* Evolução das contas fixas (6 meses) */}
-      <Card className="card-hover">
-        <CardHeader>
-          <CardTitle className="text-base">Evolução das contas fixas (6 meses)</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {chart.fixedEvolution.every((m) => m.total === 0) ? (
-            <EmptyState
-              icon={Receipt}
-              title="Sem contas fixas no período"
-              description="Marque suas despesas como 'fixa' no formulário de Lançamentos para acompanhar a evolução."
-              className="py-6"
-            />
-          ) : (
-            <ResponsiveContainer width="100%" height={260}>
-              <BarChart data={chart.fixedEvolution}>
-                <defs>
-                  <linearGradient id="colorFixed" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#0f766e" stopOpacity={0.9} />
-                    <stop offset="95%" stopColor="#0f766e" stopOpacity={0.5} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
-                <XAxis dataKey="month" tick={{ fontSize: 12 }} />
-                <YAxis tick={{ fontSize: 11 }} tickFormatter={(v) => `R$${v >= 1000 ? `${(v / 1000).toFixed(0)}k` : v}`} />
-                <Tooltip formatter={(value: any) => formatBRL(value)} contentStyle={{ borderRadius: 8 }} />
-                <Bar dataKey="total" fill="url(#colorFixed)" radius={[6, 6, 0, 0]} name="Contas fixas" />
-              </BarChart>
-            </ResponsiveContainer>
-          )}
-        </CardContent>
-      </Card>
-
-      {/* Movimentações recentes */}
-      <Card>
-        <CardHeader className="flex-row items-center justify-between space-y-0">
-          <CardTitle className="text-base">Movimentações recentes</CardTitle>
-          <Button variant="ghost" size="sm" onClick={() => useAppStore.getState().setView("transactions")}>
-            Ver todas
-          </Button>
-        </CardHeader>
-        <CardContent>
-          {data.recent.length === 0 ? (
-            <EmptyState icon={Receipt} title="Sem movimentações" description="Cadastre sua primeira receita ou despesa." />
-          ) : (
-            <div className="divide-y divide-border">
-              {data.recent.map((t) => (
-                <div key={t.id} className="flex items-center gap-3 py-2.5">
-                  <div
-                    className="h-9 w-9 rounded-full flex items-center justify-center shrink-0"
-                    style={{ backgroundColor: `${t.category?.color || "#64748b"}22` }}
-                  >
-                    {t.type === "INCOME" ? (
-                      <ArrowUpRight className="h-4 w-4 text-emerald-600" />
-                    ) : (
-                      <ArrowDownRight className="h-4 w-4 text-red-600" />
-                    )}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="text-sm font-medium truncate">{t.description}</div>
-                    <div className="text-xs text-muted-foreground">
-                      {formatDateBR(t.transactionDate)} · {t.category?.name || "Sem categoria"} · {t.responsible?.name || "—"}
-                    </div>
-                  </div>
-                  <div className="text-right shrink-0">
-                    <div className={`text-sm font-semibold ${t.type === "INCOME" ? "text-emerald-600" : "text-foreground"}`}>
-                      {t.type === "INCOME" ? "+" : "−"} {formatBRL(t.amount)}
-                    </div>
-                    <Badge
-                      variant="outline"
-                      className={`text-xs mt-0.5 ${
-                        t.status === "PAID" ? "border-emerald-200 text-emerald-700 bg-emerald-50" :
-                        t.status === "OVERDUE" ? "border-red-200 text-red-700 bg-red-50" :
-                        "border-amber-200 text-amber-700 bg-amber-50"
-                      }`}
-                    >
-                      {t.status === "PAID" ? "Pago" : t.status === "OVERDUE" ? "Vencido" : "Pendente"}
-                    </Badge>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
         </CardContent>
       </Card>
     </div>
