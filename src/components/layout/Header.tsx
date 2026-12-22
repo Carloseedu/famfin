@@ -56,7 +56,8 @@ export function Header() {
   }
 
   const months = Array.from({ length: 12 }, (_, i) => i + 1)
-  const years = Array.from({ length: 5 }, (_, i) => now.getFullYear() - 2 + i)
+  // De 2 anos atrás até 4 anos na frente (ex.: 2024 a 2030)
+  const years = Array.from({ length: 7 }, (_, i) => now.getFullYear() - 2 + i)
 
   return (
     <header className="sticky top-0 z-30 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 border-b border-border">
@@ -110,13 +111,25 @@ export function Header() {
           {/* Período mobile */}
           <div className="md:hidden flex items-center gap-1">
             <Select value={String(month)} onValueChange={(v) => setPeriod(parseInt(v), year)}>
-              <SelectTrigger className="w-24 h-9">
+              <SelectTrigger className="w-[74px] h-9 px-2">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
                 {months.map((m) => (
                   <SelectItem key={m} value={String(m)}>
                     {monthName(m).slice(0, 3)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select value={String(year)} onValueChange={(v) => setPeriod(month, parseInt(v))}>
+              <SelectTrigger className="w-[70px] h-9 px-2">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {years.map((y) => (
+                  <SelectItem key={y} value={String(y)}>
+                    {y}
                   </SelectItem>
                 ))}
               </SelectContent>
